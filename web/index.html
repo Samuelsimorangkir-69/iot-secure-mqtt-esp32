@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitoring IoT - Secure MQTT</title>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body {
+      margin: 0;
+      padding: 32px 16px;
+      background: #0f172a;
+      color: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 760px;
+    }
+    h1 {
+      text-align: center;
+      margin: 0 0 8px;
+      font-size: 1.6rem;
+    }
+    .subtitle {
+      text-align: center;
+      color: #94a3b8;
+      margin: 0 0 24px;
+      font-size: 0.95rem;
+    }
+    .status-bar {
+      text-align: center;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-weight: 600;
+      margin-bottom: 20px;
+      background: #1e293b;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+    }
+    .status-bar.connected {
+      background: #064e3b;
+      border-color: #10b981;
+      color: #a7f3d0;
+    }
+    .status-bar.error {
+      background: #7f1d1d;
+      border-color: #ef4444;
+      color: #fecaca;
+    }
+    .status-bar.loading {
+      background: #78350f;
+      border-color: #f59e0b;
+      color: #fde68a;
+    }
+    .login-card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 20px;
+      margin-bottom: 24px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: #94a3b8;
+      margin-bottom: 4px;
+    }
+    input {
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 0.95rem;
+    }
+    input:focus {
+      outline: none;
+      border-color: #38bdf8;
+    }
+    .btn-row {
+      display: flex;
+      gap: 10px;
+    }
+    button {
+      flex: 1;
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-connect {
+      background: #10b981;
+      color: #052e16;
+    }
+    .btn-connect:hover { background: #34d399; }
+    .btn-disconnect {
+      background: #475569;
+      color: #f8fafc;
+    }
+    .btn-disconnect:hover { background: #64748b; }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+    }
+    .card-label {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      margin-bottom: 8px;
+    }
+    .card-value {
+      font-size: 2.2rem;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+    .card-unit {
+      font-size: 1rem;
+      color: #cbd5e1;
+      font-weight: 400;
+    }
+    .last-update {
+      text-align: center;
+      margin-top: 18px;
+      font-size: 0.85rem;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Dashboard Monitoring IoT</h1>
+    <p class="subtitle">Komunikasi MQTT Privat (WebSocket Port 9001 + Autentikasi)</p>
+
+    <div id="status" class="status-bar">Status: Belum terhubung</div>
+
+    <div class="login-card">
+      <div class="form-grid">
+        <div>
+          <label for="brokerIp">IP Broker Mosquitto</label>
+          <input type="text" id="brokerIp" value="192.168.1.15" />
+        </div>
+        <div>
+          <label for="port">Port WebSocket</label>
+          <input type="text" id="port" value="9001" />
+        </div>
+        <div>
+          <label for="username">Username</label>
+          <input type="text" id="username" placeholder="user1" />
+        </div>
+        <div>
+          <label for="password">Password</label>
+          <input type="password" id="password" placeholder="Masukkan password" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="btn-connect" onclick="connectMQTT()">Hubungkan</button>
+        <button class="btn-disconnect" onclick="disconnectMQTT()">Putuskan</button>
+      </div>
+    </div>
+
+    <div class="cards">
+      <div class="card">
+        <div class="card-label">Suhu (DHT)</div>
+        <div class="card-value"><span id="suhu">--</span> <span class="card-unit">°C</span></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Kelembaban (DHT)</div>
+        <div class="card-value"><span id="lembab">--</span> <span class="card-unit">%</span></div>
+      </div>
+      <div class="card">
+        <div class="card-label">Cahaya (LDR)</div>
+        <div class="card-value"><span id="cahaya">--</span></div>
+      </div>
+    </div>
+
+    <div class="last-update" id="lastUpdate">Belum ada data diterima</div>
+  </div>
+
+  <script>
+    let client = null;
+
+    function setStatus(text, type) {
+      const el = document.getElementById("status");
+      el.innerText = "Status: " + text;
+      el.className = "status-bar" + (type ? " " + type : "");
+    }
+
+    function connectMQTT() {
+      const ip = document.getElementById("brokerIp").value.trim();
+      const port = document.getElementById("port").value.trim();
+      const username = document.getElementById("username").value.trim();
+      const password = document.getElementById("password").value;
+
+      if (client) {
+        client.end(true);
+      }
+
+      setStatus("Menghubungkan ke ws://" + ip + ":" + port + "...", "loading");
+
+      client = mqtt.connect(`ws://${ip}:${port}`, {
+        username: username,
+        password: password,
+        reconnectPeriod: 0
+      });
+
+      client.on("connect", () => {
+        setStatus("Terhubung ke Broker Privat!", "connected");
+        client.subscribe("iot/parkir/#");
+      });
+
+      client.on("error", () => {
+        setStatus("Gagal terhubung (cek IP, port 9001, username/password)", "error");
+        client.end(true);
+        client = null;
+      });
+
+      client.on("message", (topic, message) => {
+        const val = message.toString();
+        if (topic === "iot/parkir/suhu") {
+          document.getElementById("suhu").innerText = val;
+        } else if (topic === "iot/parkir/kelembaban") {
+          document.getElementById("lembab").innerText = val;
+        } else if (topic === "iot/parkir/cahaya") {
+          document.getElementById("cahaya").innerText = val;
+        }
+        const now = new Date().toLocaleTimeString("id-ID");
+        document.getElementById("lastUpdate").innerText = "Pembaruan terakhir: " + now;
+      });
+    }
+
+    function disconnectMQTT() {
+      if (client) {
+        client.end(true);
+        client = null;
+      }
+      setStatus("Terputus", "");
+    }
+  </script>
+</body>
+</html>
